@@ -162,6 +162,12 @@ $probe=@'
             Wait-HubTest { $null -eq $script:GlpiTask } 'GLPI status'
             if ($script:StatusRows.GLPI.Value.Text -ne 'OK' -or $hubToolTip.GetToolTip($script:StatusRows.GLPI.Value) -notlike '*inventario.test' -or
                 $script:StatusRows.AD.Value.Text -ne 'OK') { throw 'GLPI account or AD status did not reach the access row.' }
+            [IO.File]::WriteAllText((Join-Path $paths.ConfigDirectory 'fixture-glpi.json'),'invalid json')
+            Start-AssistenteITGlpiCheck
+            Wait-HubTest { $null -eq $script:GlpiTask } 'failed GLPI check'
+            if ($script:StatusRows.AD.Value.Text -ne 'OK' -or $script:StatusRows.GLPI.Value.Text -ne 'Non disponibile') {
+                throw 'An error checking GLPI replaced the verified AD status.'
+            }
             foreach ($case in @(@{State='Closed';Text='Chiusa'},@{State='Offline';Text='Nessuna connessione'},@{State='Available';Text='Disponibile'})) {
                 $update=$null
                 if ($case.State -eq 'Available') { $update=@{Available=$true;Version='9.0.0'} }

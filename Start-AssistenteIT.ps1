@@ -362,8 +362,10 @@ function Start-AssistenteITGlpiCheck {
             $ErrorActionPreference='Stop'
             Import-Module $Core -ErrorAction Stop
             $ad=$null
+            $glpi=$null
             try { $ad=Get-AssistenteITAdStatus -ConfigPath $Config } catch { }
-            [pscustomobject]@{AD=$ad;GLPI=(Get-AssistenteITGlpiStatus -ConfigPath $Config -EnvPath $EnvPath)}
+            try { $glpi=Get-AssistenteITGlpiStatus -ConfigPath $Config -EnvPath $EnvPath } catch { }
+            [pscustomobject]@{AD=$ad;GLPI=$glpi}
         }.ToString()).AddArgument((Join-Path $PSScriptRoot 'AssistenteIT/AssistenteIT.Core.psm1')).AddArgument($paths.ConfigPath).AddArgument($paths.EnvPath)
         $script:GlpiTask=@{Pipeline=$pipeline;Invocation=$pipeline.BeginInvoke()}
         $glpiTimer.Start()
@@ -691,7 +693,7 @@ $glpiTimer.Add_Tick({
     $report=$null
     try {
         $output=@($task.Pipeline.EndInvoke($task.Invocation))
-        if ($output.Count -eq 1 -and $task.Pipeline.Streams.Error.Count -eq 0) { $report=$output[0] }
+        if ($output.Count -eq 1) { $report=$output[0] }
     }
     catch { }
     finally { $task.Pipeline.Dispose() }

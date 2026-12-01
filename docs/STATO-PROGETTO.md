@@ -2,6 +2,11 @@
 
 Repository `minirusty97/RC_OPBG_4`. Consultare il main e la release effettiva.
 
+La **1.7.1** corregge Connessione AD. Il wrapper prova ciascun controller
+configurato usando l'account Windows e conserva l'esito AD quando la
+verifica GLPI fallisce. I test su GitHub Actions usano controller e servizi
+simulati.
+
 La **1.7.0** organizza la finestra principale in schede e mostra Stato
 accesso e Componenti su righe separate. Le opzioni precedenti sono nelle
 schede di Impostazioni. Manutenzione PC include **Pulizia remota PC** con
