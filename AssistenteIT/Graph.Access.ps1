@@ -8,6 +8,7 @@ function Show-AssistenteITModuleAccess {
     $dialog=New-Object Windows.Forms.Form
     $dialog.Text='Assistente IT - Accesso e verifica';$dialog.ClientSize=New-Object Drawing.Size(760,550)
     $dialog.StartPosition='CenterScreen';$dialog.Font=New-Object Drawing.Font('Segoe UI',10)
+    Initialize-AssistenteITWindowIdentity -InstallRoot $InstallRoot -Window $dialog
     $icon=New-Object Drawing.Icon((Join-Path $InstallRoot 'assets/AssistenteIT.ico'));$dialog.Icon=$icon
     $title=New-Object Windows.Forms.Label;$title.Text='Accesso Microsoft e verifica autorizzazioni';$title.SetBounds(18,14,724,28)
     $status=New-Object Windows.Forms.Label;$status.Name='GraphAccessStatus';$status.Text='Preparazione accesso Microsoft...';$status.SetBounds(18,46,724,56)

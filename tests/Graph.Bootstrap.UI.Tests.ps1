@@ -2,6 +2,7 @@
 $ErrorActionPreference='Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { Write-Host 'SKIP: wrapper access UI requires Windows.';return }
 $root=Split-Path $PSScriptRoot -Parent
+Import-Module (Join-Path $root 'AssistenteIT/AssistenteIT.Core.psm1') -Force -ErrorAction Stop
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 if (-not ('BootstrapUiFixture' -as [type])) { Add-Type -TypeDefinition 'public static class BootstrapUiFixture { public static object Context; public static int Connections; public static string Mode; }' }
@@ -37,6 +38,7 @@ $bootstrapTestTimer.Add_Tick({
   $open=$dialog.Controls.Find('OpenVerifiedModule',$true)[0]
   $status=$dialog.Controls.Find('GraphAccessStatus',$true)[0]
   if ($testState.Mode -eq 'Success' -and $open.Enabled) {
+   if ($open.Text -ne 'Conferma accesso') { throw 'The access component must confirm the common session.' }
    $rows=$dialog.Controls.Find('GraphAccessPermissions',$true)[0].Rows
    if ($rows.Count -ne 2 -or @($rows | Where-Object { $_.Cells['State'].Value -ne 'Verificata' -or $_.Cells['Name'].Value -notin @('Ricerca Entra ID','Ricerca Intune') }).Count) { throw 'The login UI includes operations that cannot be verified by safe reads.' }
    $testState.Seen=$true;$bootstrapTestTimer.Stop()
@@ -59,7 +61,7 @@ $bootstrapTestTimer.Add_Tick({
 try {
  foreach ($mode in @('Success','Denied','Hold')) {
   $testState.Mode=$mode;$testState.Seen=$false;$testState.Watch.Restart();[BootstrapUiFixture]::Mode=$mode;[BootstrapUiFixture]::Context=$null
-  $bootstrapTestTimer.Start();$access=Show-AssistenteITModuleAccess -InstallRoot $root -Module $moduleInfo -ConfigPath $config
+  $bootstrapTestTimer.Start();$access=Show-AssistenteITModuleAccess -InstallRoot $root -Module $moduleInfo -ConfigPath $config -VerifyOnly
   if (-not $testState.Seen -or $testState.Error) { throw ('Native bootstrap failed: '+$testState.Error) }
   if ($mode -eq 'Success') {
    if ($null -eq $access -or $access.Permissions.Count -ne 5) { throw 'Verified access did not reach the module launcher.' }

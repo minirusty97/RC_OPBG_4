@@ -1,13 +1,14 @@
 # Accesso comune e autorizzazioni dei moduli
 
-**Stato accesso** mostra l'account Microsoft, l'esito delle letture e
-lo stato della sessione API GLPI. **Accesso** è nella barra inferiore,
-accanto a Impostazioni, Cartella dati e Cerca aggiornamenti.
+**Stato accesso** mostra Connessione AD, Entra ID, Intune e GLPI.
+Il pulsante **Accesso** mostra l'account verificato al
+passaggio del mouse. La riga **Componenti** indica SDK Graph, RSAT AD,
+GitHub e lo stato degli aggiornamenti.
 
 ## Flusso
 
-1. Dopo l'aggiornamento a 1.3.0, premere **Accesso** una volta, completare il
-   login Microsoft e confermare. Il wrapper salva il riferimento all'account
+1. Quando compare **Accesso richiesto**, premere **Accesso**, completare il
+   login Microsoft e confermare. Il componente salva il riferimento all'account
    confermato nella cartella dati personale.
 2. Alle aperture successive, il wrapper prova a ripristinare la sessione in
    background e abilita i moduli per i quali le letture richieste riescono.
@@ -20,17 +21,20 @@ dell'account e della registrazione necessari a selezionare la sessione.
 Il ripristino usa acquisizione silenziosa anche per il rinnovo dei token
 durante le richieste. L'autenticazione interattiva parte dal pulsante Accesso.
 
+Il pulsante apre un processo Windows PowerShell indipendente. Dopo la
+conferma, questo processo salva il riferimento alla sessione e si chiude.
+Il wrapper ripristina in background l'account confermato. Chiudendo il
+processo di accesso, la finestra principale rimane aperta.
+
 I moduli condividono la sessione verificata tramite runspace STA nello stesso
 processo. Chiudere i moduli prima di cambiare accesso o impostazioni.
 
-Il pannello **Stato accesso** mostra separatamente account Microsoft,
-Entra ID, Intune, gruppi Entra e GLPI. Il giallo indica una verifica in corso
-o da completare. Il verde indica una lettura verificata. Una sessione
-assente, scaduta o che richiede un intervento viene segnalata in rosso
-come **Accesso richiesto**. In quel caso i moduli restano disabilitati
-fino alla conferma con **Accesso**. Le letture negate da un servizio
-sono indicate sulla riga del servizio e l'accesso ai singoli moduli
-segue i requisiti del manifest.
+Entra ID e Intune mostrano l'esito per servizio. **Scrittura negata** indica
+che manca l'ambito richiesto per modificare i dispositivi e che la lettura
+è verificata. Un ambito di scrittura concesso viene indicato nel dettaglio;
+il servizio verifica i ruoli durante l'operazione. I moduli che richiedono
+Graph restano disabilitati quando serve un nuovo accesso. Pulizia remota PC
+usa l'account Windows e le autorizzazioni del computer di destinazione.
 
 ## Permessi e modalità
 

@@ -1,7 +1,18 @@
 # Stato condiviso per riprendere il lavoro
 
-Repository: `minirusty97/RC_OPBG_4`. Consultare sempre il main e la release
-effettiva. La **1.6.1** ripristina i bordi delle tabelle nel resoconto Excel
+Repository `minirusty97/RC_OPBG_4`. Consultare il main e la release effettiva.
+
+La **1.7.0** organizza la finestra principale in schede e mostra Stato
+accesso e Componenti su righe separate. Le opzioni precedenti sono nelle
+schede di Impostazioni. Manutenzione PC include **Pulizia remota PC** con
+inventario, rimozione dei profili locali confermati e audit CSV.
+
+Il componente Accesso usa un processo separato. Il wrapper recupera
+l'account confermato dalla cache protetta e verifica Entra ID e Intune
+all'avvio. Il ripristino è stato collaudato con dati simulati su Windows
+PowerShell 5.1 e con l'accesso reale nella build di prova.
+
+La **1.6.1** ripristina i bordi delle tabelle nel resoconto Excel
 di Verifica Hybrid Join, anche nelle celle colorate e vuote. La **1.6.0**
 aggiunge il resoconto settimanale Excel nel modulo Verifica Hybrid Join.
 La **1.5.2** mostra l'attestazione Intune per PC nella griglia
@@ -32,14 +43,14 @@ scansione completa automatica, vista Tutti e filtri locali; F5 rilegge tutto.
 | Computer Explorer | Start-ComputerExplorer.ps1 | ComputerExplorer.*, BitLocker.Archive.psm1, GLPI.Inventory.psm1; docs/Computer-Explorer.md e docs/Ricerca-Computer.md |
 | Verifica Hybrid Join | Start-HybridJoin.ps1 | HybridJoin.Core.psm1; docs/Hybrid-Join.md |
 | Gestione Ring Intune | Start-RingManager.ps1 | RingManager.Core.psm1; docs/Gestione-Ring.md |
+| Pulizia remota PC | Start-ProfileCleanup.ps1 | docs/Pulizia-Profili.md |
 
-Il wrapper ripristina in modo silenzioso l'account delegato confermato.
-Il pulsante Accesso in basso gestisce il login interattivo. Il pannello
-compatto indica in rosso una sessione che richiede Accesso. Entra, Intune
-e gruppi mostrano separatamente l'esito delle letture. Stato accesso
-include anche l'utente API GLPI. Componenti include RSAT, SDK Graph,
-raggiungibilità del repository e stato dell'aggiornamento. Ogni modulo distingue
-lettura e scrittura e usa la sessione verificata del wrapper.
+Stato accesso indica connessione AD, esito di Entra ID e Intune e stato
+della sessione API GLPI. Il dettaglio di Accesso mostra l'account
+Microsoft verificato. Componenti include RSAT, SDK Graph, raggiungibilità
+del repository e stato dell'aggiornamento. I moduli Graph applicano
+requisiti distinti di lettura e scrittura. Pulizia remota PC usa
+l'accesso Windows e le autorizzazioni sul PC selezionato.
 GLPI resta alla versione 10.0.11 senza plugin aggiuntivi. Le Note BitLocker
 sono in chiaro per recupero estremo, append senza sovrascrittura, con lettura
 compatibile degli archivi V1. Non riportare chiavi reali in log o repository.

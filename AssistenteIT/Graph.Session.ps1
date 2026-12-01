@@ -66,7 +66,10 @@ function New-AssistenteITSilentGraphCredential {
 
 function Get-AssistenteITSilentGraphToken {
     param($Credential,[string[]]$Scopes)
-    $request=[Azure.Core.TokenRequestContext]::new($Scopes,$null,$null,$null,$true)
+    # Windows PowerShell converts $null to an empty .NET string. Azure Identity
+    # requires a null tenant override to use the tenant bound to the credential.
+    $omitted=[System.Management.Automation.Language.NullString]::Value
+    $request=[Azure.Core.TokenRequestContext]::new($Scopes,$omitted,$omitted,$omitted,$true)
     $timeout=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(15))
     try { return $Credential.GetToken($request,$timeout.Token) }
     finally { $timeout.Dispose() }

@@ -33,6 +33,16 @@ try {
             Record=[pscustomobject]@{username=$account;authority='login.microsoftonline.com';homeAccountId=('33333333-3333-4333-8333-333333333333.'+$tenant);tenantId=$tenant;clientId=$client;version='1.0'}
         }
         $auth=[pscustomobject]@{AuthenticationMode='Delegated';TenantId=$tenant;ClientId=$client}
+        $credential=[pscustomobject]@{Request=$null}
+        $credential | Add-Member -MemberType ScriptMethod -Name GetToken -Value {
+            param($Request,$CancellationToken)
+            $this.Request=$Request
+        }
+        Get-AssistenteITSilentGraphToken -Credential $credential -Scopes @('https://graph.microsoft.com/.default')
+        if ($null -eq $credential.Request -or $null -ne $credential.Request.TenantId -or
+            -not $credential.Request.IsCaeEnabled -or ($credential.Request.Scopes -join ' ') -ne 'https://graph.microsoft.com/.default') {
+            throw 'Silent Graph restore must use the credential tenant without sending an empty tenant override.'
+        }
         $script:FakeSilentToken=@{Calls=0;Token='';Fail=$false}
         function script:Get-AssistenteITSilentGraphToken {
             param($Credential,$Scopes)
