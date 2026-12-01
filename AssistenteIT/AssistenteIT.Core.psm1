@@ -17,6 +17,18 @@ function Read-AssistenteITManifest {
         if ($module.Id -notmatch '^[a-z][a-z0-9-]{1,63}$' -or $ids.ContainsKey($module.Id)) { throw 'Identificativo di modulo non valido o duplicato.' }
         $ids[$module.Id] = $true
         $permissions=Get-ExplorerGraphSetting $module 'GraphPermissions' @()
+        $requiresGraph=$module.PSObject.Properties['RequiresGraph']
+        if ($null -ne $requiresGraph) {
+            if ($requiresGraph.Value -isnot [bool]) { throw 'Requisito di accesso Graph non valido.' }
+            $readGroups=Get-ExplorerGraphSetting $module 'ReadGroupIds' @()
+            $writeGroups=Get-ExplorerGraphSetting $module 'WriteGroupIds' @()
+            if (-not $requiresGraph.Value -and (
+                @($permissions).Count -gt 0 -or
+                @($readGroups).Count -gt 0 -or
+                @($writeGroups).Count -gt 0 -or
+                [bool](Get-ExplorerGraphSetting $module 'UsesGraphAccess' $false)
+            )) { throw 'Un modulo con accesso Windows non può richiedere permessi o gruppi Graph.' }
+        }
         $permissionIds=@{}
         foreach ($permission in @($permissions)) {
             $id=[string](Get-ExplorerGraphSetting $permission 'Id')
@@ -52,7 +64,9 @@ function Get-AssistenteITPaths {
     if ([string]::IsNullOrWhiteSpace($DataRoot)) {
         $local = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
         if ([string]::IsNullOrWhiteSpace($local)) { throw 'Cartella dati utente non disponibile.' }
-        $DataRoot = Join-Path $local 'AssistenteIT'
+        $dataFolder='AssistenteIT'
+        if ($env:ASSISTENTEIT_PREVIEW -eq '1') { $dataFolder='AssistenteIT-Prova' }
+        $DataRoot = Join-Path $local $dataFolder
     }
     $data = [IO.Path]::GetFullPath($DataRoot)
     $config = Join-Path $data 'Config'
@@ -64,7 +78,9 @@ function Initialize-AssistenteIT {
     param([Parameter(Mandatory=$true)][string]$InstallRoot, [string]$DataRoot)
     $null = Read-AssistenteITManifest $InstallRoot
     $paths = Get-AssistenteITPaths $DataRoot
-    if ([string]::IsNullOrWhiteSpace($DataRoot)) { Move-AssistenteITUserData -DataRoot $paths.DataRoot }
+    if ([string]::IsNullOrWhiteSpace($DataRoot) -and $env:ASSISTENTEIT_PREVIEW -ne '1') {
+        Move-AssistenteITUserData -DataRoot $paths.DataRoot
+    }
     [void][IO.Directory]::CreateDirectory($paths.ConfigDirectory)
     foreach ($item in @(
         @{Source='computer-explorer.config.example.json'; Target=$paths.ConfigPath},
@@ -214,10 +230,52 @@ function Get-AssistenteITGlpiStatus {
     finally { Close-ExplorerGlpiSecrets $credentials }
 }
 
+function Get-AssistenteITAdStatus {
+    param([string]$ConfigPath)
+    $settings=Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    $servers=@(Get-ExplorerGraphSetting $settings 'DomainControllers' @() | Where-Object { $_ })
+    if ($servers.Count -eq 0) {
+        return [pscustomobject]@{State='Pending';Text='Non configurata';Detail='Configura i domain controller in Impostazioni.'}
+    }
+    Add-Type -AssemblyName System.DirectoryServices.Protocols -ErrorAction Stop
+    foreach ($server in $servers) {
+        $connection=[DirectoryServices.Protocols.LdapConnection]::new([string]$server)
+        try {
+            $connection.AuthType=[DirectoryServices.Protocols.AuthType]::Negotiate
+            $connection.SessionOptions.ProtocolVersion=3
+            $connection.SessionOptions.Signing=$true
+            $connection.SessionOptions.Sealing=$true
+            $connection.Timeout=[TimeSpan]::FromSeconds(2)
+            $connection.Bind()
+            return [pscustomobject]@{State='Ready';Text='OK';Detail=('Connessione LDAP autenticata al DC '+$server+'.')}
+        }
+        catch [DirectoryServices.Protocols.LdapException] { }
+        finally { $connection.Dispose() }
+    }
+    [pscustomobject]@{State='Error';Text='Non disponibile';Detail='Nessun DC configurato ha accettato la connessione LDAP con l''account Windows.'}
+}
+
 function Open-AssistenteITActivity {
     # All suite processes keep a handle open. Setup/uninstall refuses to run
     # while any handle exists; no running search or removal is killed.
-    return New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, 'Local\AssistenteIT.Running')
+    $eventName='Local\AssistenteIT.Running'
+    if ($env:ASSISTENTEIT_PREVIEW -eq '1') { $eventName='Local\AssistenteIT.Preview.Running' }
+    return New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $eventName)
+}
+
+function Start-AssistenteITGraphAccessProcess {
+    param([Parameter(Mandatory=$true)][string]$InstallRoot,[Parameter(Mandatory=$true)][string]$DataRoot)
+    $runner=Join-Path $InstallRoot 'AssistenteIT/Start-GraphAccess.ps1'
+    if (-not [IO.File]::Exists($runner)) { throw 'Componente Accesso mancante.' }
+    $info=New-Object Diagnostics.ProcessStartInfo
+    $info.FileName=Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::System)) 'WindowsPowerShell/v1.0/powershell.exe'
+    $info.Arguments='-NoLogo -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $runner
+    $info.WorkingDirectory=$InstallRoot
+    $info.UseShellExecute=$false
+    $info.CreateNoWindow=$true
+    $info.WindowStyle=[Diagnostics.ProcessWindowStyle]::Hidden
+    $info.EnvironmentVariables['ASSISTENTEIT_ACCESS_DATA_ROOT']=$DataRoot
+    return [Diagnostics.Process]::Start($info)
 }
 
 function Initialize-AssistenteITModuleAccess {
@@ -281,7 +339,7 @@ function Initialize-AssistenteITWindowIdentity {
     if (-not ('AssistenteIT.WindowIdentity' -as [type])) { Add-Type -Path (Join-Path $InstallRoot 'AssistenteIT/Window.Identity.cs') -ErrorAction Stop }
     [AssistenteIT.WindowIdentity]::Initialize()
     if ($null -ne $Window) { [AssistenteIT.WindowIdentity]::Apply($Window.Handle,(Join-Path (Split-Path $InstallRoot -Parent) 'AssistenteIT.exe')) }
-    else {
+    elseif ($env:ASSISTENTEIT_PREVIEW -ne '1') {
         foreach ($shortcut in @((Join-Path ([Environment]::GetFolderPath('Programs')) 'Assistente IT/Assistente IT.lnk'),(Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Assistente IT.lnk'))) {
             try { [AssistenteIT.WindowIdentity]::SetShortcut($shortcut) } catch { }
         }
@@ -307,6 +365,12 @@ function Get-AssistenteITAccessDefinition {
 
 function Get-AssistenteITModuleAccess {
     param([Parameter(Mandatory=$true)]$Module,$Access)
+    if (-not (Get-ExplorerGraphSetting $Module 'RequiresGraph' $true)) {
+        return [pscustomobject]@{
+            CanOpen=$true;Reason='';AccessMode='Windows';ReadOnly=$false
+            Account='';ClientId='';TenantId='';Permissions=@()
+        }
+    }
     $definitions=Get-ExplorerGraphSetting $Module 'GraphPermissions' @()
     $permissions=@()
     if ($null -ne $Access) { $permissions=@($Access.Permissions | Where-Object { $id=$_.Id;@($definitions | Where-Object Id -eq $id).Count -gt 0 }) }
@@ -367,4 +431,4 @@ function Get-AssistenteITModuleStartInfo {
     return $info
 }
 
-Export-ModuleMember -Function Get-AssistenteITGlpiStatus, Save-AssistenteITGraphSession, Initialize-AssistenteITWindowIdentity, Get-AssistenteITAccessDefinition, Get-AssistenteITModuleAccess, Start-AssistenteITModule, Initialize-AssistenteITModuleAccess, ConvertTo-ExplorerGraphAuthentication, Read-AssistenteITManifest, Get-AssistenteITPaths, Initialize-AssistenteIT, Save-AssistenteITSettings, Enable-AssistenteITDependencies, Get-AssistenteITPrerequisites, Open-AssistenteITActivity, Get-AssistenteITModuleStartInfo, Move-AssistenteITUserData
+Export-ModuleMember -Function Get-AssistenteITAdStatus, Get-AssistenteITGlpiStatus, Start-AssistenteITGraphAccessProcess, Save-AssistenteITGraphSession, Initialize-AssistenteITWindowIdentity, Get-AssistenteITAccessDefinition, Get-AssistenteITModuleAccess, Start-AssistenteITModule, Initialize-AssistenteITModuleAccess, ConvertTo-ExplorerGraphAuthentication, Read-AssistenteITManifest, Get-AssistenteITPaths, Initialize-AssistenteIT, Save-AssistenteITSettings, Enable-AssistenteITDependencies, Get-AssistenteITPrerequisites, Open-AssistenteITActivity, Get-AssistenteITModuleStartInfo, Move-AssistenteITUserData

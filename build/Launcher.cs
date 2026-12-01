@@ -18,7 +18,13 @@ internal static class Launcher
     {
         try
         {
+#if ASSISTENTEIT_PREVIEW
+            Environment.SetEnvironmentVariable("ASSISTENTEIT_PREVIEW", "1");
+            Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID("AssistenteIT.Preview.Desktop"));
+#else
+            Environment.SetEnvironmentVariable("ASSISTENTEIT_PREVIEW", null);
             Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID("AssistenteIT.Desktop"));
+#endif
             string app = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app");
             string script = Path.Combine(app, "Start-AssistenteIT.ps1");
             if (!File.Exists(script)) throw new FileNotFoundException("Installazione incompleta. Reinstallare Assistente IT.");
@@ -28,6 +34,9 @@ internal static class Launcher
             {
                 if (args[1].IndexOf('"') >= 0) throw new ArgumentException("Percorso di verifica non valido.");
                 arguments += " -SmokeTestOutput \"" + Path.GetFullPath(args[1]) + "\"";
+#if ASSISTENTEIT_PREVIEW
+                arguments += " -DataRoot \"" + Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1])), "dati-verifica") + "\"";
+#endif
             }
             else if (args.Length != 0) throw new ArgumentException("Avviare Assistente IT dal collegamento nel menu Start.");
             var start = new ProcessStartInfo(powerShell, arguments);

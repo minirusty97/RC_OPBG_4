@@ -1,14 +1,14 @@
 {
   "SchemaVersion": 1,
   "Product": "Assistente IT",
-  "Version": "1.6.1",
+  "Version": "1.7.0",
   "ReleasesUrl": "https://github.com/minirusty97/RC_OPBG_4/releases/latest",
   "GraphVersion": "2.41.1",
   "Modules": [
     {
       "Id": "computer-explorer",
-      "Name": "Computer Explorer",
-      "Description": "Ricerca e gestione dispositivi in AD, Entra ID, Intune e GLPI.",
+      "Name": "Ricerca PC",
+      "Description": "Ricerca e confronta i PC in AD, Entra ID, Intune e GLPI.",
       "EntryPoint": "Start-ComputerExplorer.ps1",
       "UsesAppSettings": true,
       "UsesGraphAccess": true,
@@ -63,58 +63,9 @@
       ]
     },
     {
-      "Id": "hybrid-join",
-      "Name": "Verifica Hybrid Join",
-      "Description": "Verifica Hybrid e attestazione Intune per OU, inventario GLPI e pulizia Registered.",
-      "EntryPoint": "Start-HybridJoin.ps1",
-      "UsesAppSettings": true,
-      "UsesGraphAccess": true,
-      "GraphPermissions": [
-        {
-          "Id": "entra-read",
-          "Name": "Ricerca Entra ID",
-          "AnyOf": [
-            "Device.Read.All",
-            "Directory.Read.All",
-            "Directory.ReadWrite.All",
-            "Directory.AccessAsUser.All"
-          ]
-        },
-        {
-          "Id": "intune-read",
-          "Name": "Ricerca Intune",
-          "AnyOf": [
-            "DeviceManagementManagedDevices.Read.All",
-            "DeviceManagementManagedDevices.ReadWrite.All"
-          ]
-        },
-        {
-          "Id": "bitlocker-read",
-          "Name": "Lettura chiavi BitLocker cloud",
-          "AnyOf": [
-            "BitlockerKey.Read.All"
-          ]
-        },
-        {
-          "Id": "entra-remove",
-          "Name": "Eliminazione Entra ID",
-          "AnyOf": [
-            "Directory.AccessAsUser.All"
-          ]
-        }
-      ],
-      "ReadPermissionIds": [
-        "entra-read"
-      ],
-      "WritePermissionIds": [
-        "entra-remove"
-      ],
-      "RequireAllReadPermissions": true
-    },
-    {
       "Id": "ring-manager",
-      "Name": "Gestione Ring Intune",
-      "Description": "PC Hybrid senza Ring, inventario GLPI e assegnazione manuale ai gruppi di aggiornamento.",
+      "Name": "Gestione ring",
+      "Description": "Controlla i gruppi di aggiornamento e gestisci le assegnazioni.",
       "EntryPoint": "Start-RingManager.ps1",
       "UsesAppSettings": true,
       "UsesGraphAccess": true,
@@ -169,6 +120,63 @@
         "groups-write"
       ],
       "RequireAllReadPermissions": true
+    },
+    {
+      "Id": "hybrid-join",
+      "Name": "Verifica Hybrid",
+      "Description": "Verifica il join, la registrazione MDM e genera il report Excel.",
+      "EntryPoint": "Start-HybridJoin.ps1",
+      "UsesAppSettings": true,
+      "UsesGraphAccess": true,
+      "GraphPermissions": [
+        {
+          "Id": "entra-read",
+          "Name": "Ricerca Entra ID",
+          "AnyOf": [
+            "Device.Read.All",
+            "Directory.Read.All",
+            "Directory.ReadWrite.All",
+            "Directory.AccessAsUser.All"
+          ]
+        },
+        {
+          "Id": "intune-read",
+          "Name": "Ricerca Intune",
+          "AnyOf": [
+            "DeviceManagementManagedDevices.Read.All",
+            "DeviceManagementManagedDevices.ReadWrite.All"
+          ]
+        },
+        {
+          "Id": "bitlocker-read",
+          "Name": "Lettura chiavi BitLocker cloud",
+          "AnyOf": [
+            "BitlockerKey.Read.All"
+          ]
+        },
+        {
+          "Id": "entra-remove",
+          "Name": "Eliminazione Entra ID",
+          "AnyOf": [
+            "Directory.AccessAsUser.All"
+          ]
+        }
+      ],
+      "ReadPermissionIds": [
+        "entra-read"
+      ],
+      "WritePermissionIds": [
+        "entra-remove"
+      ],
+      "RequireAllReadPermissions": true
+    },
+    {
+      "Id": "profile-cleanup",
+      "Name": "Pulizia remota PC",
+      "Description": "Inventario e rimozione dei profili Windows locali selezionati.",
+      "EntryPoint": "Start-ProfileCleanup.ps1",
+      "UsesAppSettings": false,
+      "RequiresGraph": false
     }
   ]
 }

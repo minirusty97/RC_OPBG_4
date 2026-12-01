@@ -1,15 +1,24 @@
 # Assistente IT
 
-La suite raccoglie gli strumenti IT in un unico punto di avvio. Il primo modulo è **Computer Explorer**, per AD, Entra ID, Intune e GLPI. I moduli vengono registrati in `assistente-it.json` e avviati in processi Windows PowerShell separati.
+La suite raccoglie gli strumenti in schede per inventario, Intune e manutenzione. **Inventario PC › Ricerca PC** consulta AD, Entra ID, Intune e GLPI. I moduli sono registrati in `assistente-it.json` e si aprono in finestre dedicate. L'accesso interattivo a Microsoft è gestito da un processo separato.
 
 ## Installazione per i colleghi
 
-1. Accedere a GitHub con un account autorizzato al repository privato [RC_OPBG_4](https://github.com/minirusty97/RC_OPBG_4).
-2. Aprire [Releases](https://github.com/minirusty97/RC_OPBG_4/releases/latest).
-3. Scaricare **Assistente-IT-Setup-VERSIONE.exe** negli asset della release. Gli archivi automatici Source code contengono i sorgenti.
-4. Eseguire il setup con il proprio utente e avviare **Assistente IT** dal menu Start o dal desktop.
-5. Aprire **Impostazioni**, verificare i DC, inserire l'URL API GLPI corretto e, se si usa GLPI, il proprio User token e l'App token.
-6. Aprire Computer Explorer. Il login Graph usa l'account del collega e i suoi permessi effettivi.
+### Pacchetto portatile di prova
+
+Estrarre tutto il file ZIP in una cartella dedicata e aprire
+**AssistenteIT.exe**. La prova usa %LOCALAPPDATA%\AssistenteIT-Prova per
+impostazioni, token GLPI cifrati e riferimenti alla sessione Microsoft.
+Configurare da **Impostazioni** le fonti necessarie al collaudo. La
+barra **Componenti** indica che si tratta di una build di prova.
+
+### Canale stabile
+
+1. Aprire [Releases](https://github.com/minirusty97/RC_OPBG_4/releases/latest).
+2. Scaricare **Assistente-IT-Setup-VERSIONE.exe** dagli asset della release.
+3. Eseguire il setup con il proprio utente e avviare **Assistente IT** dal menu Start o dal desktop.
+4. In **Impostazioni › GLPI / AD**, verificare i DC e configurare URL API e token per le fonti che si utilizzano.
+5. Se la riga Stato accesso mostra **Accesso richiesto**, usare **Accesso** e confermare la sessione Microsoft. Aprire il modulo dalla scheda corrispondente.
 
 L'installer è per utente, a 64 bit. Il programma viene installato normalmente in `%LOCALAPPDATA%\Programs\AssistenteIT`; non richiede l'elevazione per installare la suite. Il modulo Microsoft.Graph.Authentication è incluso, nella versione fissata in `assistente-it.json`, e non deve essere installato dai colleghi.
 

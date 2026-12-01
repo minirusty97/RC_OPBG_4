@@ -5,7 +5,8 @@ using System.Runtime.InteropServices.ComTypes;
 
 namespace AssistenteIT {
     public static class WindowIdentity {
-        public const string AppId = "AssistenteIT.Desktop";
+        private static readonly bool IsPreview = Environment.GetEnvironmentVariable("ASSISTENTEIT_PREVIEW") == "1";
+        public static readonly string AppId = IsPreview ? "AssistenteIT.Preview.Desktop" : "AssistenteIT.Desktop";
         [DllImport("shell32.dll", CharSet=CharSet.Unicode)] private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
         [DllImport("shell32.dll")] private static extern int GetCurrentProcessExplicitAppUserModelID(out IntPtr id);
         [DllImport("shell32.dll")] private static extern int SHGetPropertyStoreForWindow(IntPtr window, ref Guid iid, out IPropertyStore store);
@@ -45,7 +46,7 @@ namespace AssistenteIT {
             Marshal.ThrowExceptionForHR(SHGetPropertyStoreForWindow(window,ref iid,out store));
             try {
                 if (!String.IsNullOrEmpty(launcher) && File.Exists(launcher)) {
-                    Set(store,2,"\""+launcher+"\"");Set(store,3,launcher+",0");Set(store,4,"Assistente IT");
+                    Set(store,2,"\""+launcher+"\"");Set(store,3,launcher+",0");Set(store,4,IsPreview ? "Assistente IT - Prova" : "Assistente IT");
                 }
                 Set(store,5,AppId);
             }
