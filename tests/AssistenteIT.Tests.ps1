@@ -26,6 +26,38 @@ try {
     if ($config.Search.MinimumCharacters -ne 4 -or $config.Search.DomainController -ne "dc2.example.invalid" -or $config.Search.AllDomainControllers -or $config.Glpi.BaseUri -ne 'https://glpi.example.invalid/glpi/apirest.php' -or $config.DomainControllers.Count -ne 2 -or [IO.File]::ReadAllText($paths.EnvPath) -match 'existing-(user|app)' -or -not (Test-Path -LiteralPath (Join-Path $paths.ConfigDirectory 'glpi-credentials.dpapi.json'))) { throw 'Settings changed unrelated options or blank inputs erased tokens.' }
     'PASS: saving connection settings preserves search options and tokens left blank.'
 
+    & (Get-Module AssistenteIT.Core) {
+        param($StatusConfig)
+        $original=(Get-Command Test-AssistenteITAdController).ScriptBlock
+        $script:AdStatusAttempts=New-Object 'Collections.Generic.List[string]'
+        function script:Test-AssistenteITAdController {
+            param([string]$Server)
+            $script:AdStatusAttempts.Add($Server)
+            return ($Server -eq 'dc2.example.invalid')
+        }
+        try {
+            $cases=@(
+                @{Controllers=@('','dc1.example.invalid',' dc2.example.invalid ','dc3.example.invalid');Attempts='dc1.example.invalid,dc2.example.invalid';State='Ready';Text='OK'},
+                @{Controllers='dc2.example.invalid';Attempts='dc2.example.invalid';State='Ready';Text='OK'},
+                @{Controllers=@('dc1.example.invalid','dc3.example.invalid');Attempts='dc1.example.invalid,dc3.example.invalid';State='Error';Text='Non disponibile'},
+                @{Controllers=@('',' ');Attempts='';State='Pending';Text='Non configurata'}
+            )
+            foreach ($case in $cases) {
+                $script:AdStatusAttempts.Clear()
+                @{DomainControllers=$case.Controllers} | ConvertTo-Json | Set-Content -LiteralPath $StatusConfig -Encoding UTF8
+                $status=Get-AssistenteITAdStatus -ConfigPath $StatusConfig
+                if ($status.State -ne $case.State -or $status.Text -ne $case.Text -or
+                    ($script:AdStatusAttempts -join ',') -ne $case.Attempts) { throw 'AD status did not probe individual controllers in order and stop after the first success.' }
+                if ($case.State -eq 'Ready' -and $status.Detail -notlike '*dc2.example.invalid*') { throw 'The available status must identify the controller that accepted the bind.' }
+            }
+        }
+        finally {
+            Set-Item Function:script:Test-AssistenteITAdController $original
+            Remove-Variable -Name AdStatusAttempts -Scope Script
+        }
+    } (Join-Path $temporary 'ad-status.json')
+    'PASS: AD status handles missing controllers, a single controller and failover across configured controllers.'
+
     Save-AssistenteITSettings -Paths $paths -DomainControllers 'dc1.example.invalid' -GlpiBaseUri 'https://glpi.example.invalid/apirest.php' -GlpiEnabled $true -UserToken 'new#literal$token' -AppToken 'new-app'
     Import-Module (Join-Path $InstallRoot 'ComputerExplorer.Core.psm1') -ErrorAction Stop
     $credentials = Read-ExplorerGlpiCredentials -Path $paths.EnvPath -UseAppToken $true

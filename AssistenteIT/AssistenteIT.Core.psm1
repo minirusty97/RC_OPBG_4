@@ -230,27 +230,36 @@ function Get-AssistenteITGlpiStatus {
     finally { Close-ExplorerGlpiSecrets $credentials }
 }
 
+function Test-AssistenteITAdController {
+    param([string]$Server)
+    $connection=$null
+    try {
+        $connection=[DirectoryServices.Protocols.LdapConnection]::new($Server)
+        $connection.AuthType=[DirectoryServices.Protocols.AuthType]::Negotiate
+        $connection.SessionOptions.ProtocolVersion=3
+        $connection.SessionOptions.Signing=$true
+        $connection.SessionOptions.Sealing=$true
+        $connection.Timeout=[TimeSpan]::FromSeconds(2)
+        $connection.Bind()
+        return $true
+    }
+    catch [DirectoryServices.Protocols.LdapException], [ArgumentException] { return $false }
+    finally { if ($null -ne $connection) { $connection.Dispose() } }
+}
+
 function Get-AssistenteITAdStatus {
     param([string]$ConfigPath)
     $settings=Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-    $servers=@(Get-ExplorerGraphSetting $settings 'DomainControllers' @() | Where-Object { $_ })
+    $configured=Get-ExplorerGraphSetting $settings 'DomainControllers' @()
+    $servers=@($configured | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
     if ($servers.Count -eq 0) {
         return [pscustomobject]@{State='Pending';Text='Non configurata';Detail='Configura i domain controller in Impostazioni.'}
     }
     Add-Type -AssemblyName System.DirectoryServices.Protocols -ErrorAction Stop
     foreach ($server in $servers) {
-        $connection=[DirectoryServices.Protocols.LdapConnection]::new([string]$server)
-        try {
-            $connection.AuthType=[DirectoryServices.Protocols.AuthType]::Negotiate
-            $connection.SessionOptions.ProtocolVersion=3
-            $connection.SessionOptions.Signing=$true
-            $connection.SessionOptions.Sealing=$true
-            $connection.Timeout=[TimeSpan]::FromSeconds(2)
-            $connection.Bind()
+        if (Test-AssistenteITAdController -Server $server) {
             return [pscustomobject]@{State='Ready';Text='OK';Detail=('Connessione LDAP autenticata al DC '+$server+'.')}
         }
-        catch [DirectoryServices.Protocols.LdapException] { }
-        finally { $connection.Dispose() }
     }
     [pscustomobject]@{State='Error';Text='Non disponibile';Detail='Nessun DC configurato ha accettato la connessione LDAP con l''account Windows.'}
 }

@@ -5,6 +5,11 @@ Il pulsante **Accesso** mostra l'account verificato al
 passaggio del mouse. La riga **Componenti** indica SDK Graph, RSAT AD,
 GitHub e lo stato degli aggiornamenti.
 
+**Connessione AD** mostra **OK** quando uno dei controller configurati in
+**Impostazioni › GLPI / AD** accetta la connessione LDAP con l'account
+Windows. Il controllo prova i DC nell'ordine dell'elenco. Il dettaglio
+mostra quale controller ha risposto. AD e GLPI riportano il proprio esito.
+
 ## Flusso
 
 1. Quando compare **Accesso richiesto**, premere **Accesso**, completare il
