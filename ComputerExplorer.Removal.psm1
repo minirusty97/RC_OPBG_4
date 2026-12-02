@@ -640,7 +640,11 @@ function Invoke-ExplorerRemovalPlan {
             }
         }
     }
-    finally { if ($writesAttempted) { Clear-ExplorerCloudCache } }
+    finally {
+        if ($writesAttempted -or @($results | Where-Object { $_.Source -in @('Entra', 'Intune') -and $_.State -eq 'Già assente' }).Count -gt 0) {
+            Clear-ExplorerCloudCache
+        }
+    }
     [pscustomobject]@{
         Results = $results.ToArray(); WritesAttempted = $writesAttempted; Archived=$archived; ArchiveOnly=$plan.ArchiveOnly
         Deleted = @($results | Where-Object { $_.State -eq 'Eliminato' }).Count

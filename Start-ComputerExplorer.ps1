@@ -271,7 +271,8 @@ function Show-RemovalPreview {
 
 function Add-RemovalReportRow {
     param($Result)
-    [void]$removalGrid.Rows.Add([object[]]@($Result.Name, $Result.Source, $Result.Destination, $Result.State, $Result.Id, $Result.Error))
+    $index = $removalGrid.Rows.Add([object[]]@($Result.Name, $Result.Source, $Result.Destination, $Result.State, $Result.Id, $Result.Error))
+    $removalGrid.Rows[$index].Tag = $Result
 }
 
 function Start-RemovalOperation {
@@ -484,6 +485,72 @@ function Update-ExplorerSourceStatus {
     }
 }
 
+function Set-ExplorerGridRow {
+    param($Row, $Computer, [object[]]$Sources)
+
+    [void]$Row.SetValues([object[]]@($Computer.Name, $Computer.AD, $Computer.ADLastModified,
+        $Computer.Entra, $Computer.EntraLastActivity, $Computer.Intune, $Computer.IntuneLastCheckIn,
+        $Computer.GLPI, $Computer.GlpiLastInventory, $Computer.StatoGLPI, (Get-UiSetting $Computer 'Censito' ''),
+        (Get-UiSetting $Computer 'IntuneSerial' ''), (Get-UiSetting $Computer 'GlpiSerial' ''),
+        (Get-UiSetting $Computer 'SerialCheck' 'Non verificabile'), (Get-UiSetting $Computer 'HybridCheck' 'Non verificabile'), $Computer.PercorsoAD, $Computer.Note))
+    $Row.Tag = $Computer
+    $Row.Cells['Censito'].ToolTipText = [string](Get-UiSetting $Computer 'CensitoInfo' '')
+    $censitoColor = [Drawing.Color]::Empty
+    if ((Get-UiSetting $Computer 'Censito' '') -eq '✓') { $censitoColor = [Drawing.Color]::DarkGreen }
+    $Row.Cells['Censito'].Style.ForeColor = $censitoColor
+    $Row.Cells['Censito'].Style.SelectionForeColor = $censitoColor
+    Set-CellPresence $Row.Cells['SerialCheck'] (Get-UiSetting $Computer 'SerialColor' 'Grigio')
+    $Row.Cells['SerialCheck'].ToolTipText = 'Confronto dei seriali Intune/GLPI dello stesso nome. AD ed Entra non forniscono qui un seriale hardware. Coerente non certifica identita AD/Entra.'
+    Set-CellPresence $Row.Cells['HybridCheck'] (Get-UiSetting $Computer 'HybridColor' 'Grigio')
+    $Row.Cells['HybridCheck'].ToolTipText = 'Solo hybrid joined: confronto Device ID Entra / GUID AD. Registered e joined cloud: non applicabile. Dettagli e identificativi nel pannello inferiore.'
+    foreach ($source in $Sources) {
+        $name = $source.Name
+        Set-CellPresence $Row.Cells[$name] $Computer.PSObject.Properties[$name + 'Color'].Value
+        $Row.Cells[$name].ToolTipText = $source.State + ' ' + $source.Error
+        if ($name -eq 'AD') { $Row.Cells[$name].ToolTipText += ' | DC verificati: ' + $Computer.Verificati }
+    }
+}
+
+function Update-ExplorerGridAfterRemoval {
+    param([object[]]$Results)
+
+    $changes = Get-ExplorerRemovalRowChanges -Snapshot $script:Latest -Results $Results
+    if ($changes.Count -eq 0) { return }
+
+    $selectedRows = @($grid.SelectedRows)
+    $firstVisibleRow = $null
+    if ($grid.FirstDisplayedScrollingRowIndex -ge 0) { $firstVisibleRow = $grid.Rows[$grid.FirstDisplayedScrollingRowIndex] }
+
+    $removedRow = $false
+    $script:RenderingGrid = $true
+    $grid.SuspendLayout()
+    try {
+        foreach ($row in @($grid.Rows)) {
+            if ($null -eq $row.Tag -or -not $changes.ContainsKey($row.Tag.Name)) { continue }
+            $computer = $changes[$row.Tag.Name]
+            if ($null -eq $computer) {
+                if ($null -ne $script:CopyCell -and $script:CopyCell.OwningRow -eq $row) { $script:CopyCell = $null }
+                $grid.Rows.Remove($row)
+                $removedRow = $true
+            }
+            else { Set-ExplorerGridRow -Row $row -Computer $computer -Sources $script:Latest.Sources }
+        }
+        if ($removedRow) {
+            $grid.ClearSelection()
+            foreach ($row in $selectedRows) { if ($row.Index -ge 0) { $row.Selected = $true } }
+            if ($null -ne $firstVisibleRow -and $firstVisibleRow.Index -ge 0 -and $grid.FirstDisplayedScrollingRowIndex -ne $firstVisibleRow.Index) {
+                $grid.FirstDisplayedScrollingRowIndex = $firstVisibleRow.Index
+            }
+        }
+        $script:Latest.Rows = @(foreach ($computer in $script:Latest.Rows) {
+            if (-not $changes.ContainsKey($computer.Name)) { $computer }
+            elseif ($null -ne $changes[$computer.Name]) { $changes[$computer.Name] }
+        })
+    }
+    finally { $grid.ResumeLayout(); $script:RenderingGrid = $false }
+    Show-SelectedComputer
+}
+
 function Show-ExplorerSnapshot {
     param($Snapshot)
     $previousRevision=[int](Get-UiSetting $script:Latest 'RowsRevision' 0)
@@ -498,28 +565,8 @@ function Show-ExplorerSnapshot {
         try {
             $grid.Rows.Clear()
             foreach ($computer in $Snapshot.Rows) {
-                $index = $grid.Rows.Add([object[]]@($computer.Name, $computer.AD, $computer.ADLastModified,
-                    $computer.Entra, $computer.EntraLastActivity, $computer.Intune, $computer.IntuneLastCheckIn,
-                    $computer.GLPI, $computer.GlpiLastInventory, $computer.StatoGLPI, (Get-UiSetting $computer 'Censito' ''),
-                    (Get-UiSetting $computer 'IntuneSerial' ''), (Get-UiSetting $computer 'GlpiSerial' ''),
-                    (Get-UiSetting $computer 'SerialCheck' 'Non verificabile'), (Get-UiSetting $computer 'HybridCheck' 'Non verificabile'), $computer.PercorsoAD, $computer.Note))
-                $row = $grid.Rows[$index]; $row.Tag = $computer
-                $row.Cells['Censito'].ToolTipText=[string](Get-UiSetting $computer 'CensitoInfo' '')
-                if ((Get-UiSetting $computer 'Censito' '') -eq '✓') {
-                    $row.Cells['Censito'].Style.ForeColor=[Drawing.Color]::DarkGreen
-                    $row.Cells['Censito'].Style.SelectionForeColor=[Drawing.Color]::DarkGreen
-                }
-                Set-CellPresence $row.Cells['SerialCheck'] (Get-UiSetting $computer 'SerialColor' 'Grigio')
-                $row.Cells['SerialCheck'].ToolTipText='Confronto dei seriali Intune/GLPI dello stesso nome. AD ed Entra non forniscono qui un seriale hardware. Coerente non certifica identita AD/Entra.' 
-                Set-CellPresence $row.Cells['HybridCheck'] (Get-UiSetting $computer 'HybridColor' 'Grigio')
-                $row.Cells['HybridCheck'].ToolTipText='Solo hybrid joined: confronto Device ID Entra / GUID AD. Registered e joined cloud: non applicabile. Dettagli e identificativi nel pannello inferiore.'
-                foreach ($name in @('AD', 'Entra', 'Intune', 'GLPI')) {
-                    $color = $computer.PSObject.Properties[$name + 'Color'].Value
-                    Set-CellPresence $row.Cells[$name] $color
-                    $source = @($Snapshot.Sources | Where-Object { $_.Name -eq $name })[0]
-                    $row.Cells[$name].ToolTipText = $source.State + ' ' + $source.Error
-                    if ($name -eq 'AD') { $row.Cells[$name].ToolTipText += ' | DC verificati: ' + $computer.Verificati }
-                }
+                $index = $grid.Rows.Add()
+                Set-ExplorerGridRow -Row $grid.Rows[$index] -Computer $computer -Sources $Snapshot.Sources
             }
             $grid.ClearSelection()
             foreach ($row in $grid.Rows) { if ($selectedNames -contains $row.Tag.Name) { $row.Selected = $true } }
@@ -723,7 +770,7 @@ $script:Pipeline = $null; $script:Invocation = $null; $script:Queue = $null
 $script:GraphLoginWindow=$null; $script:ClosingGraphLogin=$false
 $script:Latest = $null; $script:GlpiCredentials = $null; $script:CloseRequested = $false
 $script:Operation = 'Search'; $script:Busy = $false; $script:RenderingGrid = $false; $script:RemovalNeedsRefresh = $false
-$script:RemovalCancellation = $null; $script:LastQuery = ''; $script:LastSearchLog = ''
+$script:RemovalCancellation = $null; $script:LastSearchLog = ''
 $script:Stopping = $false; $script:StageMessage = ''; $script:StartedAt = [datetime]::Now
 $timer = New-Object Windows.Forms.Timer; $timer.Interval = 200
 
@@ -779,7 +826,7 @@ $searchButton.Add_Click({
         $logDirectory=Join-Path $dataRoot 'Logs/ComputerExplorer'
         $logFile='Ricerca-{0:yyyyMMdd-HHmmss}-{1}.log' -f [datetime]::Now,([guid]::NewGuid().ToString('N'))
         $script:LastSearchLog=Join-Path $logDirectory $logFile
-        $script:Operation = 'Search'; $script:LastQuery = $nameBox.Text.Trim()
+        $script:Operation = 'Search'
         $script:Latest = $null; $grid.Rows.Clear(); $sourceGrid.Rows.Clear(); $details.Clear(); Update-ExplorerCounters
         $script:Queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         $script:Pipeline = [PowerShell]::Create(); $script:Pipeline.Runspace = $script:Worker
@@ -909,6 +956,9 @@ $timer.Add_Tick({
                 Show-ExplorerSnapshot $output[0]
                 $script:RemovalNeedsRefresh = $false
             }
+            if ($finishedOperation -in @('Remove','Archive') -and ($output.Count -ne 1 -or $null -eq $output[0].PSObject.Properties['Results'])) {
+                throw 'Il report finale non è disponibile. Consultare gli esiti e ripetere la ricerca.'
+            }
             if ($script:Pipeline.Streams.Warning.Count -gt 0) { $status.Text += ' | Avviso: ' + $script:Pipeline.Streams.Warning[0].Message }
         }
         catch {
@@ -954,15 +1004,20 @@ $timer.Add_Tick({
         }
         elseif ($finishedOperation -in @('Remove','Archive')) {
             $tabs.SelectedTab = $removalTab
-            if (-not $failed -and $output.Count -eq 1) {
+            # Il worker può accodare altri esiti tra lo svuotamento iniziale e EndInvoke.
+            while ($script:Queue.TryDequeue([ref]$update)) {
+                $result = Get-UiSetting $update 'Result' $null
+                if ($null -ne $result) { Add-RemovalReportRow $result }
+            }
+            if ($finishedOperation -eq 'Remove') {
+                $results = if ($failed) { $removalGrid.Rows | ForEach-Object Tag } else { $output[0].Results }
+                Update-ExplorerGridAfterRemoval -Results $results
+                $script:RemovalNeedsRefresh = $failed -or $script:Stopping
+            }
+            if (-not $failed) {
                 $status.Text = 'Eliminazione terminata: {0} oggetti eliminati, {1} errori/blocchi. Esiti nella scheda dedicata.' -f $output[0].Deleted, $output[0].Failed
                 if ($finishedOperation -eq 'Archive') { $status.Text='Archiviazione terminata: '+$output[0].Archived+' chiavi verificate, '+$output[0].Failed+' errori/blocchi. Nessun computer eliminato.' }
                 if ($script:Stopping) { $status.Text = 'Eliminazione interrotta dopo il computer corrente. Consultare gli esiti e ripetere la ricerca.' }
-            }
-            if ($finishedOperation -eq 'Remove' -and -not $failed -and -not $script:Stopping) {
-                $nameBox.Text = $script:LastQuery; $forceRefresh.Checked = $true
-                $searchButton.PerformClick()
-                $tabs.SelectedTab = $removalTab
             }
         }
         Update-ExplorerCounters

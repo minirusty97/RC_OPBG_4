@@ -269,6 +269,16 @@ try {
             'PASS: HTTP 404 during final by-ID read is handled as already absent.'
 
             Reset-Fixture
+            $plan=New-ExplorerRemovalPlan -Names PC-ONE -Sources Intune -ConfigPath $configPath
+            $script:Fixture.Mode='GoneIntune'
+            $result=Invoke-ExplorerRemovalPlan -PlanId $plan.PlanId -Confirm:$false
+            if ($result.Failed -ne 0 -or $result.WritesAttempted -or $script:Fixture.CacheCleared -ne 1 -or
+                @($result.Results | Where-Object { $_.Source -eq 'Intune' -and $_.State -eq 'Già assente' }).Count -ne 1) {
+                throw 'An already-absent cloud object must invalidate the search cache even without a write.'
+            }
+            'PASS: verified cloud absence invalidates cached inventory even when no deletion was needed.'
+
+            Reset-Fixture
             $plan=New-ExplorerRemovalPlan -Names PC-ONE -Sources AD,Entra,Intune -ConfigPath $configPath
             $script:Fixture.Mode='AdWriteFailure'
             $result=Invoke-ExplorerRemovalPlan -PlanId $plan.PlanId -Confirm:$false

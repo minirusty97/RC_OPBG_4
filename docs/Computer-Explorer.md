@@ -92,9 +92,11 @@ Selezionare una o più righe con Ctrl+clic o Maiusc+clic, quindi premere **Elimi
 
 Il piano vale cinque minuti, viene consumato una sola volta ed è legato alla sessione Graph. Gli ID, i nomi e gli altri dati di identità vengono ricontrollati prima delle scritture e immediatamente prima di ogni eliminazione. Oggetti nuovi o modificati dopo l'anteprima bloccano quel computer. Eventuali duplicati già presenti nella riga sono mostrati con i rispettivi ID. I nomi distinti, inclusi quelli con suffisso dollaro, restano separati.
 
-L'ordine è **Intune → AD sui DC → Entra**. Un errore blocca le operazioni successive per quel computer; gli altri computer proseguono. Le assenze già confermate, anche dovute alla replica AD, sono indicate come **Già assente**. Gli esiti per oggetto sono nella scheda **Esiti eliminazione**. Dopo il completamento la ricerca viene aggiornata con rilettura cloud.
+L'ordine è **Intune → AD sui DC → Entra**. Un errore blocca le operazioni successive per quel computer; gli altri computer proseguono. Le assenze già confermate, anche dovute alla replica AD, sono indicate come **Già assente**. Gli esiti per oggetto sono nella scheda **Esiti eliminazione**. Dopo il completamento la griglia aggiorna in memoria le sole righe interessate, usando gli ID con esito **Eliminato** o **Già assente** e il DC riportato per AD. Le registrazioni con errori, saltate o escluse restano visibili. Le date, i conteggi e le verifiche di identità usano le registrazioni rimaste. L'esito di Intune aggiorna subito la riga, anche durante la propagazione nel servizio.
 
-**Interrompi** durante una cancellazione termina il computer corrente e salta quelli successivi. Dopo un'interruzione o un errore generale, eseguire una nuova ricerca prima di un'altra eliminazione. La chiusura normale della finestra attende lo stesso arresto.
+Le schede GLPI già associate restano consultabili, anche quando costituiscono l'unico risultato della riga. Una riga senza registrazioni viene rimossa dalla griglia. La scheda **Stato fonti e orari** documenta l'ultima lettura. Con **Cerca** si esegue una nuova ricerca su richiesta.
+
+**Interrompi** durante una cancellazione termina il computer corrente e salta quelli successivi. La griglia applica gli esiti già confermati. Dopo un'interruzione o un errore generale, eseguire una nuova ricerca prima di un'altra eliminazione. La chiusura normale della finestra attende lo stesso arresto.
 
 Il modulo `ComputerExplorer.Removal.psm1` espone preparazione e applicazione del piano. Supporta `-WhatIf` per eseguire le verifiche senza cancellare.
 

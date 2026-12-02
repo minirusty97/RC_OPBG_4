@@ -246,12 +246,12 @@ function Merge-ExplorerResults {
             if ($name.Length -eq 0) { continue }
             $key = $name.ToUpperInvariant()
             if (-not $groups.ContainsKey($key)) {
-                $groups[$key] = @{ Name = $name; AD = @(); Entra = @(); Intune = @(); GLPI = @() }
+                $groups[$key] = @{ Name = $name; AD = @(); Entra = @(); Intune = @(); GLPI = @(); ExcludedGlpiIds = @() }
             }
             $groups[$key][$sourceName] += @($record)
         }
     }
-    $excludedGlpi=@{};$serialToNames=@{};$intuneSerialsByName=@{}
+    $serialToNames=@{};$intuneSerialsByName=@{}
     foreach ($key in $groups.Keys) {
         $values=@(Get-ExplorerSerials $groups[$key].Intune | Sort-Object -Unique);$intuneSerialsByName[$key]=$values
         foreach ($serial in $values) { if (-not $serialToNames.ContainsKey($serial)) { $serialToNames[$serial]=New-Object 'Collections.Generic.List[string]' };[void]$serialToNames[$serial].Add($key) }
@@ -262,19 +262,25 @@ function Merge-ExplorerResults {
         if ($Sources.Intune.State -eq 'OK' -and $serials.Count -eq 1 -and $serialToNames.ContainsKey($serials[0])) { $matches=$serialToNames[$serials[0]].ToArray() }
         if ($matches.Count) { foreach ($key in $matches) { $groups[$key].GLPI+=@($record) };continue }
         if ($Sources.Intune.State -eq 'OK' -and $intuneSerialsByName.ContainsKey($nameKey) -and $intuneSerialsByName[$nameKey].Count -gt 0) {
-            if (-not $excludedGlpi.ContainsKey($nameKey)) { $excludedGlpi[$nameKey]=@() }
-            $excludedGlpi[$nameKey]+=@($record);continue
+            $groups[$nameKey].ExcludedGlpiIds += @($record.GlpiId)
+            continue
         }
-        if (-not $groups.ContainsKey($nameKey)) { $groups[$nameKey]=@{Name=$name;AD=@();Entra=@();Intune=@();GLPI=@()} }
+        if (-not $groups.ContainsKey($nameKey)) { $groups[$nameKey]=@{Name=$name;AD=@();Entra=@();Intune=@();GLPI=@();ExcludedGlpiIds=@()} }
         $groups[$nameKey].GLPI+=@($record)
     }
+    ConvertTo-ExplorerRows -Groups @($groups.Values | Sort-Object { $_.Name }) -Sources $Sources -DomainControllers $DomainControllers
+}
+
+function ConvertTo-ExplorerRows {
+    param([object[]]$Groups, [System.Collections.IDictionary]$Sources, [string[]]$DomainControllers)
+
     $primaryDc=''
     if ($DomainControllers.Count) { $primaryDc=$DomainControllers[0] }
     $primaryVerified=$primaryDc -and @($Sources.AD.DcSources | Where-Object {
         $_.Verificato -and (Get-ExplorerValue $_ 'DomainController') -ieq $primaryDc
     }).Count -gt 0
     $verified = @($Sources.AD.DcSources | Where-Object { $_.Verificato }).Count
-    foreach ($group in @($groups.Values | Sort-Object { $_.Name })) {
+    foreach ($group in $Groups) {
         $present = @($group.AD | ForEach-Object { $_.DomainController } | Sort-Object -Unique).Count
         $adColor = 'Grigio'
         if ($Sources.AD.State -eq 'OK' -and $verified -eq $DomainControllers.Count -and $DomainControllers.Count -gt 0) {
@@ -293,9 +299,8 @@ function Merge-ExplorerResults {
         $intunePresence = Get-ExplorerPresence $Sources.Intune $intune.Count
         $glpiPresence = Get-ExplorerPresence $Sources.GLPI $glpi.Count
         $notes = New-Object 'System.Collections.Generic.List[string]'
-        $groupKey=$group.Name.ToUpperInvariant()
-        if ($excludedGlpi.ContainsKey($groupKey)) { [void]$notes.Add('Schede GLPI omonime escluse: seriale diverso o non disponibile (#'+(@($excludedGlpi[$groupKey] | ForEach-Object { $_.GlpiId }) -join ', #')+').') }
-        if (@($glpi | Where-Object { $_.Name -ine $group.Name }).Count) { [void]$notes.Add('GLPI associato tramite seriale Intune; nome GLPI: '+(@($glpi | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')) }
+        if ($group.ExcludedGlpiIds.Count) { [void]$notes.Add('Schede GLPI omonime escluse: seriale diverso o non disponibile (#'+($group.ExcludedGlpiIds -join ', #')+').') }
+        if (@($glpi | Where-Object { $_.Name -ine $group.Name }).Count) { [void]$notes.Add('GLPI associato nella ricerca tramite seriale Intune; nome GLPI: '+(@($glpi | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')) }
         if ($guids.Count -gt 1) { [void]$notes.Add('GUID AD diversi') }
         if ($paths.Count -gt 1) { [void]$notes.Add('Percorsi AD diversi') }
         $intuneSerials=@(Get-ExplorerSerials $intune | Sort-Object -Unique)
@@ -364,14 +369,62 @@ function Merge-ExplorerResults {
             StatoGLPI = (@($glpi | ForEach-Object { $_.State } | Sort-Object -Unique) -join ' | ')
             PercorsoAD = ($paths -join ' | '); Note = ($notes -join '; ')
             ADRecords = @($group.AD); EntraRecords = $entra; IntuneRecords = $intune; GlpiRecords = $glpi
+            ExcludedGlpiIds = $group.ExcludedGlpiIds
         }
     }
+}
+
+function Get-ExplorerRemovalRowChanges {
+    param($Snapshot, [object[]]$Results)
+
+    $idFields = @{ AD = 'ObjectGUID'; Entra = 'ObjectId'; Intune = 'ManagedDeviceId' }
+    $confirmed = @{}
+    foreach ($result in $Results) {
+        if ($result.State -notin @('Eliminato', 'Già assente') -or -not $idFields.ContainsKey($result.Source)) { continue }
+        $id = ConvertTo-ExplorerIdentityGuid $result.Id
+        if (-not $id) { continue }
+        if (-not $confirmed.ContainsKey($result.Name)) { $confirmed[$result.Name] = @{} }
+        $key = '{0}|{1}|{2}' -f $result.Source, $result.Destination, $id
+        $confirmed[$result.Name][$key] = $true
+    }
+
+    $changes = @{}
+    if ($confirmed.Count -eq 0) { return $changes }
+    $groups = @(foreach ($row in $Snapshot.Rows) {
+        if (-not $confirmed.ContainsKey($row.Name)) { continue }
+        $removed = $confirmed[$row.Name]
+        # Le schede GLPI conservano l'associazione stabilita durante la ricerca.
+        $group = @{ Name = $row.Name; GLPI = $row.GlpiRecords; ExcludedGlpiIds = $row.ExcludedGlpiIds }
+        $changed = $false
+        foreach ($source in $idFields.Keys) {
+            $records = $row.PSObject.Properties[$source + 'Records'].Value
+            $group[$source] = @(foreach ($record in $records) {
+                $id = ConvertTo-ExplorerIdentityGuid (Get-ExplorerValue $record $idFields[$source])
+                $dc = Get-ExplorerValue $record 'DomainController'
+                $key = '{0}|{1}|{2}' -f $source, $dc, $id
+                if (-not $removed.ContainsKey($key)) { $record }
+            })
+            if ($group[$source].Count -ne $records.Count) { $changed = $true }
+        }
+        if (-not $changed) { continue }
+        $changes[$row.Name] = $null
+        if ($group.AD.Count + $group.Entra.Count + $group.Intune.Count + $group.GLPI.Count -gt 0) { $group }
+    })
+
+    if ($groups.Count -gt 0) {
+        $sources = @{}
+        foreach ($source in $Snapshot.Sources) { $sources[$source.Name] = $source }
+        foreach ($row in (ConvertTo-ExplorerRows -Groups $groups -Sources $sources -DomainControllers $Snapshot.DomainControllers)) {
+            $changes[$row.Name] = $row
+        }
+    }
+    return $changes
 }
 
 function Send-ExplorerUpdate {
     param($Sources, [string[]]$Controllers, [string]$Message, $Queue, [switch]$Complete)
     $snapshot = [pscustomobject]@{
-        Message = $Message; Complete = [bool]$Complete
+        Message = $Message; Complete = [bool]$Complete; DomainControllers = @($Controllers)
         Rows = @(Merge-ExplorerResults -Sources $Sources -DomainControllers $Controllers)
         Sources = @($Sources.Values | ForEach-Object {
             [pscustomobject]@{ Name = $_.Name; State = $_.State; Count = $_.Records.Count; CheckedAtUtc = $_.CheckedAtUtc; FromCache = $_.FromCache; Error = $_.Error; DcSources = @($_.DcSources) }
@@ -497,4 +550,4 @@ function Get-ExplorerCloudCache { return $script:CloudCache }
 
 function Clear-ExplorerCloudCache { $script:CloudCache.Clear() }
 
-Export-ModuleMember -Function Get-ExplorerSearchControllers, Get-ExplorerHybridIdentity, Get-ExplorerHybridLookupIds, Read-ExplorerHybridAd, Get-ExplorerSerials, New-ExplorerGraphOperationError, Initialize-ExplorerGraphSession, Get-ExplorerGraphPermissionStatus, Read-ExplorerSource, Get-ExplorerCloudCache, Connect-ExplorerGraph, Get-ExplorerGraphCollection, Clear-ExplorerCloudCache, Read-ExplorerConfiguration, Invoke-ComputerExplorerSearch, Merge-ExplorerResults, Get-ExplorerLatestDate, Format-ExplorerDate, Read-ExplorerGlpiCredentials, Save-ExplorerGlpiCredentials
+Export-ModuleMember -Function Get-ExplorerSearchControllers, Get-ExplorerHybridIdentity, Get-ExplorerHybridLookupIds, Read-ExplorerHybridAd, Get-ExplorerSerials, New-ExplorerGraphOperationError, Initialize-ExplorerGraphSession, Get-ExplorerGraphPermissionStatus, Read-ExplorerSource, Get-ExplorerCloudCache, Connect-ExplorerGraph, Get-ExplorerGraphCollection, Clear-ExplorerCloudCache, Read-ExplorerConfiguration, Invoke-ComputerExplorerSearch, Merge-ExplorerResults, Get-ExplorerRemovalRowChanges, Get-ExplorerLatestDate, Format-ExplorerDate, Read-ExplorerGlpiCredentials, Save-ExplorerGlpiCredentials

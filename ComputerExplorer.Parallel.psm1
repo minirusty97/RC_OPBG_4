@@ -64,7 +64,7 @@ function Send-ParallelSnapshot {
     param($Sources, $Controllers, [string]$Message, $Queue, [switch]$Complete, [switch]$ReuseRows)
     if (-not $ReuseRows -or $null -eq $script:LastParallelRows) { $script:LastParallelRows=@(Merge-ExplorerResults -Sources $Sources -DomainControllers $Controllers);$script:ParallelRowsRevision++ }
     $snapshot = [pscustomobject]@{
-        Message=$Message; Complete=[bool]$Complete;RowsRevision=$script:ParallelRowsRevision
+        Message=$Message; Complete=[bool]$Complete;RowsRevision=$script:ParallelRowsRevision; DomainControllers=@($Controllers)
         Rows=@($script:LastParallelRows)
         Sources=@($Sources.Values | ForEach-Object {
             [pscustomobject]@{ Name=$_.Name; State=$_.State; Count=$_.Records.Count; CheckedAtUtc=$_.CheckedAtUtc
