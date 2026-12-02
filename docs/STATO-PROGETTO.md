@@ -2,6 +2,13 @@
 
 Repository `minirusty97/RC_OPBG_4`. Consultare il main e la release effettiva.
 
+Il ramo di Ricerca PC aggiorna la griglia dagli esiti di eliminazione per
+nome, fonte e ID, con il DC per AD. Le schede GLPI conservano le
+associazioni già trovate e restano consultabili quando sono l'unica
+presenza. Le prove WinForms e backend in Windows PowerShell 5.1 usano
+dati sintetici e coprono esiti parziali, interruzione e selezione delle righe.
+I tempi di propagazione di Intune dipendono dal servizio.
+
 La **1.7.1** corregge Connessione AD. Il wrapper prova ciascun controller
 configurato usando l'account Windows e conserva l'esito AD quando la
 verifica GLPI fallisce. I test su GitHub Actions usano controller e servizi
