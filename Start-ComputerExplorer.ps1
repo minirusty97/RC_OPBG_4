@@ -496,7 +496,7 @@ function Set-ExplorerGridRow {
     $Row.Tag = $Computer
     $Row.Cells['Censito'].ToolTipText = [string](Get-UiSetting $Computer 'CensitoInfo' '')
     $censitoColor = [Drawing.Color]::Empty
-    if ((Get-UiSetting $Computer 'Censito' '') -eq 'V') { $censitoColor = [Drawing.Color]::DarkGreen }
+    if ((Get-UiSetting $Computer 'Censito' '') -eq '✓') { $censitoColor = [Drawing.Color]::DarkGreen }
     $Row.Cells['Censito'].Style.ForeColor = $censitoColor
     $Row.Cells['Censito'].Style.SelectionForeColor = $censitoColor
     Set-CellPresence $Row.Cells['SerialCheck'] (Get-UiSetting $Computer 'SerialColor' 'Grigio')
