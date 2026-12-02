@@ -48,3 +48,33 @@ else {
 }
 & gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
 if($LASTEXITCODE -ne 0){throw 'Pubblicazione della release non riuscita.'}
+
+$publicFeedUri = 'https://github.com/' + $env:GITHUB_REPOSITORY + '/releases/latest/download/update.json'
+$publicAssets = @(
+    @{ Path = $feedPath; Uri = $publicFeedUri }
+    @{ Path = $setup; Uri = $feed.SetupUri }
+    @{ Path = $checksum; Uri = $feed.ChecksumUri }
+)
+foreach ($asset in $publicAssets) {
+    $name = [IO.Path]::GetFileName($asset.Path)
+    $buildHash = (Get-FileHash -LiteralPath $asset.Path -Algorithm SHA256).Hash
+    $downloadPath = Join-Path ([IO.Path]::GetTempPath()) ('assistente-it-release-' + [guid]::NewGuid().ToString('N'))
+    try {
+        # Il reindirizzamento latest e i nuovi asset possono propagarsi dopo la pubblicazione.
+        for ($attempt = 1; $attempt -le 6; $attempt++) {
+            try {
+                Invoke-WebRequest -Uri $asset.Uri -UseBasicParsing -TimeoutSec 45 -OutFile $downloadPath -ErrorAction Stop
+                if ((Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash -ne $buildHash) {
+                    throw ('SHA256 del file pubblico diverso dalla build: ' + $name)
+                }
+                Write-Host ('SHA256 del file scaricato verificato: {0} {1}' -f $name, $buildHash)
+                break
+            }
+            catch {
+                if ($attempt -eq 6) { throw }
+                Start-Sleep -Seconds 5
+            }
+        }
+    }
+    finally { [IO.File]::Delete($downloadPath) }
+}

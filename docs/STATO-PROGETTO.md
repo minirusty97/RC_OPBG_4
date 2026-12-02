@@ -2,8 +2,8 @@
 
 Repository `minirusty97/RC_OPBG_4`. Consultare il main e la release effettiva.
 
-Il ramo di Ricerca PC aggiorna la griglia dagli esiti di eliminazione per
-nome, fonte e ID, con il DC per AD. Le schede GLPI conservano le
+La **1.7.2** aggiorna la griglia di Ricerca PC dagli esiti di eliminazione
+per nome, fonte e ID, con il DC per AD. Le schede GLPI conservano le
 associazioni già trovate e restano consultabili quando sono l'unica
 presenza. Le prove WinForms e backend in Windows PowerShell 5.1 usano
 dati sintetici e coprono esiti parziali, interruzione e selezione delle righe.
